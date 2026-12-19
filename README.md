@@ -353,9 +353,33 @@ the [Microsoft's linker default search path(s)](https://learn.microsoft.com/en-u
 
 ## Why not modify any EXE file?
 
-Modifying _dll paths of arbitrary executables_ proved way too complicated and often times resulted in corrupt
-programs, because the required relocations of sections and addresses inside the sections is undocumented
-and not wanted.
+Patching an already linked EXE or DLL is hard, which is why fixPath lets the linker reserve the room.
+
+**What was tried first.** The first attempt grew the DLL names in place, by hand with hex editors and
+the existing PE tools. That shifts all data behind a name, and code refers to that data by fixed
+addresses, on x64 mostly RIP-relative ones that carry no relocation entries. The file keeps no record
+of all those references, so they can't be fixed up reliably, and the results were corrupt programs. The
+existing tools could read PE files well, but none could do this one rewrite without rebuilding the
+whole file.
+
+**How it could be done now.** Nothing has to move. An import descriptor finds its DLL name through one
+4-byte RVA field (`Name`, and `DllNameRVA` for a delay import). A tool can instead:
+
+1. add one section header in the spare room after the existing headers,
+2. append a section with the padded names and a `.fixPath` section,
+3. point each import and delay import descriptor at its new name,
+4. update `NumberOfSections`, `SizeOfImage` and the checksum, and clear the bound import directory.
+
+No existing code or data changes place, so no relocations are needed. Microsoft's Detours (`setdll`)
+rewrites import tables in a similar way. Such a tool should refuse files it can't handle safely rather than
+half-patch them: no room for another section header, data appended after the last section,
+old VC6-style delay imports that hold VAs, and signed files, whose signature the change breaks.
+Packed, copy-protected or self-checking programs won't survive any change.
+
+**Why it isn't a priority.** fixPath is meant for open source software built from source, with GNU ld,
+lld and maybe one day MSVC's linker, where the linker reserves the room. Proprietary software
+usually ships its DLLs bundled next to the program anyway. A post-link `prepare` command for
+fixPath is still possible, e.g. for prebuilt open source binaries, but it isn't implemented.
 
 ## How to build patched lld?
 
