@@ -98,7 +98,7 @@ This `.fixPath` section contains:
 
 ## LLM (LLVM compiler) support
 
-See https://github.com/qknight/llvm-project/tree/libnix_PE-fixPath
+See https://github.com/qknight/llvm-project/commit/a7901a2433b66badc1330ad47d6a133c20585bd1
 
 Features:
 
@@ -112,13 +112,27 @@ Features:
 * [ ] ImHex: add support `delayload parsing`
 * [ ] ImHex: add support `.fixPath parsing`
 
-## Other linkers 
+## GNU ld (GCC / MinGW-w64) support
 
-* [ ] GNU LD (GNU compiler) support
-* [ ] GNU gold (GNU compiler) support
-* [ ] Visual Studio linker support
+See https://github.com/gnutools/binutils-gdb/commit/40bde53ef9bc979214eb00772d31df9e826c0c6c
 
-No prototypes yet.
+Features:
+
+* [x] Reserving dllname space: `--fixpath`, `--fixpath-size=SIZE` (default 301), `--disable-fixpath`
+* [x] Adding `.fixPath` section (v2, compatible with the lld patch) with **dllnames** for dll loading
+* [x] Adding `.fixPath` section with **dllnames** for delayed dll loading
+* [x] PE (i386) and PE+ (x86_64), with dlltool and MS style import libraries
+* [x] `--fixpath-dll-dir=DIR`: a DLL found in `DIR` is imported by its absolute path right away
+  (repeatable, implies `--fixpath`), so no `fixPath` run is needed afterwards
+
+With gcc use e.g. `gcc -Wl,--fixpath-dll-dir=C:/nix/store/...-zlib/bin ...`.
+[nova-pkgs](https://github.com/Novavero-AI/nova-pkgs) builds this as `ld-fixpath`.
+
+## Other linkers
+
+* Visual Studio linker (`link.exe`): unsupported, as it is closed source. `clang-cl` with the patched
+  `lld-link` above could be a nice drop-in replacement: it accepts the MSVC compiler and linker
+  command line, so an existing MSVC build can produce `.fixPath` binaries by switching the toolchain.
 
 # Example/Tests
 
@@ -262,7 +276,7 @@ the best.
 ## TODO
 
 * bring lld upstream
-* bring the GNU ld patch upstream (https://github.com/nixcloud/binutils-gdb/tree/ld-fixpath)
+* bring the GNU ld patch upstream (https://github.com/gnutools/binutils-gdb/commit/40bde53ef9bc979214eb00772d31df9e826c0c6c)
 * imhex
   * donate
   * write fixpath section support 
