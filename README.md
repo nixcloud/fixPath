@@ -134,6 +134,115 @@ With gcc use e.g. `gcc -Wl,--fixpath-dll-dir=C:/nix/store/...-zlib/bin ...`.
   `lld-link` above could be a nice drop-in replacement: it accepts the MSVC compiler and linker
   command line, so an existing MSVC build can produce `.fixPath` binaries by switching the toolchain.
 
+# Try it: the release examples
+
+[`fixpath-binary-examples.zip`](https://github.com/nixcloud/fixPath/releases/download/v0.1.3/fixpath-binary-examples.zip)
+from the [v0.1.3 release](https://github.com/nixcloud/fixPath/releases/tag/v0.1.3) holds ready-made programs
+and DLLs to try `fixPath.exe` on, without building anything:
+
+```
+fixPath.exe   fixPath 0.1.3, the tool
+ld\           built with gcc and GNU ld patched for fixPath (runs on any x86-64 Windows)
+lld\          built with clang and lld patched for fixPath (the files of the fixPath 0.1.0 release)
+README.md     more things to try
+```
+
+In both folders, `test_mylib.exe` imports `mylib.dll` normally and `delayedlib.dll` delay-loaded.
+`set-import` changes a file **in place**, so try things on a copy. The output below was recorded in
+PowerShell with the zip unpacked to `C:\demo`.
+
+## Example 1: GNU ld - move the DLLs and point the program at them
+
+```
+PS> cd C:\demo\fixpath-binary-examples\ld
+PS> ..\fixPath.exe list-imports test_mylib.exe
+TARGET: 
+ - test_mylib.exe
+ - fixPath version: 2
+ - fix_path_size: 301
+
+IMPORTS
+ - 1, KERNEL32.dll @ 0xb1b4
+ - 2, msvcrt.dll @ 0xb36c
+ - 3, mylib.dll @ 0xb4a0
+DELAYED IMPORTS
+ - 1, delayedlib.dll @ 0x99d4
+PS> .\test_mylib.exe
+test_mylib.exe     loaded from C:\demo\fixpath-binary-examples\ld\test_mylib.exe
+my_function()      loaded from C:\demo\fixpath-binary-examples\ld\mylib.dll
+delayed_function() loaded from C:\demo\fixpath-binary-examples\ld\delayedlib.dll
+```
+
+Move the DLLs away, and Windows can't find `mylib.dll` (`0xC0000135` is STATUS_DLL_NOT_FOUND):
+
+```
+PS> mkdir libs\a, libs\b
+PS> Move-Item mylib.dll libs\a\
+PS> Move-Item delayedlib.dll libs\b\
+PS> .\test_mylib.exe
+PS> '{0:X8}' -f $LASTEXITCODE
+C0000135
+```
+
+Point both imports at the new places, and it runs again:
+
+```
+PS> ..\fixPath.exe set-import test_mylib.exe mylib.dll C:\demo\fixpath-binary-examples\ld\libs\a\mylib.dll
+TARGET: 
+ - test_mylib.exe
+
+UPDATE mylib.dll @ 0xb4a0 -> C:\demo\fixpath-binary-examples\ld\libs\a\mylib.dll (modified)
+DONE
+PS> ..\fixPath.exe set-import test_mylib.exe delayedlib.dll C:\demo\fixpath-binary-examples\ld\libs\b\delayedlib.dll
+TARGET: 
+ - test_mylib.exe
+
+UPDATE delayedlib.dll @ 0x99d4 -> C:\demo\fixpath-binary-examples\ld\libs\b\delayedlib.dll (modified)
+DONE
+PS> .\test_mylib.exe
+test_mylib.exe     loaded from C:\demo\fixpath-binary-examples\ld\test_mylib.exe
+my_function()      loaded from C:\demo\fixpath-binary-examples\ld\libs\a\mylib.dll
+delayed_function() loaded from C:\demo\fixpath-binary-examples\ld\libs\b\delayedlib.dll
+```
+
+You always pick an import by its original name, which `.fixPath` keeps; `list-imports` shows it
+together with the name the file holds now.
+
+## Example 2: lld - the same for a clang-built program
+
+```
+PS> cd C:\demo\fixpath-binary-examples\lld
+PS> ..\fixPath.exe list-imports test_mylib.exe
+TARGET: 
+ - test_mylib.exe
+ - fixPath version: 2
+ - fix_path_size: 301
+
+IMPORTS
+ - 1, mylib.dll @ 0x4274
+ - 2, KERNEL32.dll @ 0x43c1
+ - 3, VCRUNTIME140D.dll @ 0x450e
+ - 4, ucrtbased.dll @ 0x465b
+DELAYED IMPORTS
+ - 1, delayedlib.dll @ 0x3894
+
+PS> ..\fixPath.exe set-import test_mylib.exe mylib.dll C:\demo\fixpath-binary-examples\lld\libs\mylib.dll
+TARGET: 
+ - test_mylib.exe
+
+UPDATE mylib.dll @ 0x4274 -> C:\demo\fixpath-binary-examples\lld\libs\mylib.dll (modified)
+DONE
+PS> objdump -p test_mylib.exe | Select-String 'DLL Name'
+	DLL Name: C:\demo\fixpath-binary-examples\lld\libs\mylib.dll
+	DLL Name: KERNEL32.dll
+	DLL Name: VCRUNTIME140D.dll
+	DLL Name: ucrtbased.dll
+```
+
+The lld-built files are debug builds that need Visual Studio's `VCRUNTIME140D.dll` and `ucrtbased.dll`,
+so without Visual Studio they stop with `0xC0000135` because of those DLLs, not because of fixPath.
+The zip's `README.md` has more to try: relative paths, a path that is too long, DLLs' own imports.
+
 # Example/Tests
 
 The `tests/` directory contains a set of executables which were used for verifying the fixPath execution.
