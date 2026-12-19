@@ -262,7 +262,7 @@ the best.
 ## TODO
 
 * bring lld upstream
-* bring object changes upstream
+* bring the GNU ld patch upstream (https://github.com/nixcloud/binutils-gdb/tree/ld-fixpath)
 * imhex
   * donate
   * write fixpath section support 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.3 (2026-12-19)
+
+ - depends on `object` from crates.io instead of the nixcloud/object git
+   fork: fixPath parses the 16 byte `.fixPath` header itself. With only
+   crates.io dependencies it builds with `--frozen` vendoring tools, such as
+   nova-pkgs' `rustPlatform.buildRustPackage`, which refuse git dependencies
+ - removed the unused `once_cell` dependency
+
 ## v0.1.2 (2026-12-19)
 
  - PE files without delay imports (e.g. most DLLs) are supported: no more

@@ -13,7 +13,7 @@ use object::{
     pe,
     read::{
         coff::CoffHeader,
-        pe::{fixpath, ImageNtHeaders, SectionTable},
+        pe::{ImageNtHeaders, SectionTable},
         SectionIndex,
     },
     FileKind, LittleEndian,
@@ -202,20 +202,22 @@ fn process_file<Pe: ImageNtHeaders>(
 
     match fix_path_section {
         Some(p) => {
-            let offset = p.1.pointer_to_raw_data.get(LittleEndian);
-            let fix_path_section = fixpath::parse(in_data, offset)?;
-            let version = fix_path_section.header.version.get(LittleEndian);
-            let fix_path_size = fix_path_section.header.fix_path_size.get(LittleEndian);
-            let idata_name_table_size = fix_path_section
-                .header
-                .idata_name_table_size
-                .get(LittleEndian);
-            let didata_name_table_size = fix_path_section
-                .header
-                .didata_name_table_size
-                .get(LittleEndian);
+            // .fixPath header: four little endian u32 (version, fix_path_size,
+            // number of imports, number of delay imports), then the DLL names
+            let offset = p.1.pointer_to_raw_data.get(LittleEndian) as usize;
+            let header_u32 = |index: usize| -> anyhow::Result<u32> {
+                let start = offset + 4 * index;
+                let bytes = in_data
+                    .get(start..start + 4)
+                    .ok_or_else(|| anyhow!("the .fixPath section header is truncated"))?;
+                Ok(u32::from_le_bytes(bytes.try_into()?))
+            };
+            let version = header_u32(0)?;
+            let fix_path_size = header_u32(1)?;
+            let idata_name_table_size = header_u32(2)?;
+            let didata_name_table_size = header_u32(3)?;
 
-            let mut offset = (offset + 16) as usize;
+            let mut offset = offset + 16;
             let idata_entries = read_dll_names(in_data, &mut offset, idata_name_table_size)?;
             let didata_entries = read_dll_names(in_data, &mut offset, didata_name_table_size)?;
 
